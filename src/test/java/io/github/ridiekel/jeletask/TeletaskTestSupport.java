@@ -21,6 +21,7 @@ public abstract class TeletaskTestSupport {
     @BeforeEach
     public void configure() {
         this.mqtt().reset();
+        SystemChromium.useWhereSeleniumManagerCannot();
         System.setProperty("java.awt.headless", "true");
         Configuration.browserCapabilities = new ChromeOptions()
                 .addArguments("--no-sandbox")

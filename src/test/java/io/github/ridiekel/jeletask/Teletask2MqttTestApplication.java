@@ -45,6 +45,7 @@ public class Teletask2MqttTestApplication {
     @EventListener(classes = {ContextRefreshedEvent.class})
     public void started() {
         if (config.getTest().isStartbrowser()) {
+            SystemChromium.useWhereSeleniumManagerCannot();
             System.setProperty("java.awt.headless", "true");
             Configuration.browserCapabilities = new ChromeOptions()
                     .addArguments("--no-sandbox")
