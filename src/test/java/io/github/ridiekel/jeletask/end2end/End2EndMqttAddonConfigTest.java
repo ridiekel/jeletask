@@ -48,23 +48,26 @@ class End2EndMqttAddonConfigTest extends MockingTeletaskTestSupport {
 
         this.config.getPublish().setAsOneDevice(true);
 
-        this.mqtt().processor().publishConfig();
-        this.mqtt().processor().refreshStates();
-        this.mqtt().processor().publishConnectionStatus();
+        try {
+            this.mqtt().processor().publishConfig();
+            this.mqtt().processor().refreshStates();
+            this.mqtt().processor().publishConnectionStatus();
 
-        this.ha().openMqttSettings();
+            this.ha().openMqttSettings();
 
-        devices().shouldHave(CollectionCondition.size(1));
+            devices().shouldHave(CollectionCondition.size(1));
 
-        Assertions.assertThat(devices().texts()).containsExactlyInAnyOrder("Teletask2MQTT Bridge");
+            Assertions.assertThat(devices().texts()).containsExactlyInAnyOrder("Teletask2MQTT Bridge");
+        } finally {
+            // Also when the assertions fail: the other tests share this configuration and Home Assistant
+            this.mqtt().processor().removeConfig();
 
-        this.mqtt().processor().removeConfig();
+            this.config.getPublish().setAsOneDevice(false);
 
-        this.config.getPublish().setAsOneDevice(false);
-
-        this.mqtt().processor().publishConfig();
-        this.mqtt().processor().refreshStates();
-        this.mqtt().processor().publishConnectionStatus();
+            this.mqtt().processor().publishConfig();
+            this.mqtt().processor().refreshStates();
+            this.mqtt().processor().publishConnectionStatus();
+        }
 
         this.ha().openMqttSettings();
 

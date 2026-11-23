@@ -7,6 +7,10 @@ import org.junit.jupiter.api.Test;
 class End2EndRelayTest extends MockingTeletaskTestSupport {
     @Test
     void relay() {
+        // The toggle only turns the relay off when it is on, whatever state an earlier test left it in
+        teletask().relay(10).ensureOn();
+        ha().web().relay(10).shouldBeChecked();
+
         ha().web().relay(10).toggle();
         mqtt().expect().relay(10).lastStateMessage().toHave().state().off();
         ha().web().relay(10).toggle();
@@ -27,6 +31,10 @@ class End2EndRelayTest extends MockingTeletaskTestSupport {
 
     @Test
     void relaySwitch() {
+        // The toggle only turns the relay off when it is on, whatever state an earlier test left it in
+        teletask().relay(11).ensureOn();
+        ha().web().relay(11).shouldBeChecked();
+
         ha().web().relay(11).toggle();
         mqtt().expect().relay(11).lastStateMessage().toHave().state().off();
         ha().web().relay(11).toggle();
@@ -62,6 +70,8 @@ class End2EndRelayTest extends MockingTeletaskTestSupport {
 
     @Test
     void relayScene() {
+        // Turning it off only reports a state when it is on, whatever state an earlier test left it in
+        teletask().relay(12).ensureOn();
         teletask().relay(12).turnOff();
         mqtt().expect().relay(12).lastStateMessage().toHave().state().off();
         ha().web().relayScene(12).click();

@@ -13,6 +13,7 @@ import io.github.ridiekel.jeletask.client.spec.state.State;
 import io.github.ridiekel.jeletask.client.spec.state.impl.*;
 import io.github.ridiekel.jeletask.mockserver.TeletaskMockServer;
 import org.assertj.core.api.Assertions;
+import org.awaitility.Awaitility;
 import org.jetbrains.annotations.NotNull;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +22,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
+import java.util.Optional;
+import java.time.Duration;
 
 import static com.codeborne.selenide.Selenide.$$;
 
@@ -167,6 +170,34 @@ public class MockingTeletaskTestSupport extends TeletaskTestSupport {
 
             public void turnOn() {
                 set(on);
+            }
+
+            /**
+             * For a test that needs the component on before it begins, whatever an earlier test left behind. Waits for the
+             * bridge to know: a set is skipped when the bridge already has that state, so the next one would be compared
+             * with the old state.
+             */
+            public void ensureOn() {
+                turnOn();
+                awaitState(on);
+            }
+
+            public void ensureOff() {
+                turnOff();
+                awaitState(off);
+            }
+
+            private void awaitState(Enum<?> expected) {
+                Function function = super.function;
+                int number = super.number;
+                TeletaskClient client = super.testClient.teletaskClient;
+                Awaitility.await("state " + expected + " of " + function + " " + number)
+                        .atMost(Duration.ofSeconds(10))
+                        .until(() -> Optional.ofNullable(client.getCentralUnit().getComponent(function, number).getState())
+                                .map(State::getState)
+                                .map(Object::toString)
+                                .filter(expected.toString()::equals)
+                                .isPresent());
             }
 
             public void turnOff() {
