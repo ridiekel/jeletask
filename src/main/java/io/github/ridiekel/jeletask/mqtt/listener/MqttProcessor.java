@@ -93,6 +93,8 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
 
     private final MotorProgressor motorProgressor;
     private final LongPressInputCaptor longPressInputCaptor;
+    // The state published last on each state topic
+    private final Map<String, String> publishedStates = new ConcurrentHashMap<>();
     @Getter
     private final Teletask2MqttConfigurationProperties configuration;
     private final IntConsumer exitHandler;
@@ -272,6 +274,8 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
             public void connected(boolean reconnect) {
                 log(LOG::info, What.CONNECTION, STATUS, String.format("Connected to MQTT (reconnect=%s, brokerUrl=%s, clientId=%s, username=%s, password_provided=%s)...)", reconnect, brokerUrl, clientId, username, password != null));
                 if (reconnect) {
+                    // A restarted broker may have lost what it retained, so the next refresh publishes every state again
+                    forgetPublishedStates();
                     // A restarted broker may have lost our session. Subscribing again is harmless when it did not.
                     // Not in this callback thread: it also hands out the incoming messages.
                     RECONNECT_EXECUTOR.execute(() -> {
@@ -346,7 +350,7 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
         });
         this.subscribe(getRemoteRefreshTopic(), (_, message) -> {
             LOG.debug(() -> String.format("Refreshing states: %s", Optional.ofNullable(message).map(MqttConnection.Message::toString).orElse("<no reason provided>")));
-            EXECUTOR.execute(this.teletaskClient::groupGet);
+            EXECUTOR.execute(this::refreshStates);
         });
         this.subscribe("homeassistant/status", (_, message) -> {
             LOG.debug(() -> String.format("Home assistent 'birth'/'last will' message: %s", message));
@@ -356,7 +360,7 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
                 EXECUTOR.schedule(() -> {
                     this.publishConfig();
                     this.publishConnectionStatus();
-                    this.teletaskClient.groupGet();
+                    this.refreshStates();
                 }, seconds, TimeUnit.SECONDS);
             }
         });
@@ -418,6 +422,8 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
     }
 
     public void publishConfig() {
+        // Whoever reads the config may be new, or lost its entities and with them their states
+        this.forgetPublishedStates();
         this.discoverableComponents().sorted(Comparator.comparing(ComponentSpec::getNumber).thenComparing(ComponentSpec::getFunction)).forEach(component -> {
             HAConfig.MQTTConfigTopic config = this.homeAssistentAutoConfig.toConfig(component).getMqttConfigTopic();
             this.publish(
@@ -439,7 +445,11 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
         this.centralUnit.getAllComponents().stream().filter(c -> c.getNumber() < 0).sorted(Comparator.comparing(ComponentSpec::getNumber).thenComparing(ComponentSpec::getFunction)).forEach(component -> this.publishState(component, component.getState()));
     }
 
+    /**
+     * Every state again, changed or not.
+     */
     public void refreshStates() {
+        this.forgetPublishedStates();
         this.teletaskClient.groupGet();
     }
 
@@ -618,27 +628,53 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
     }
 
     @Override
+    /**
+     * The periodic refresh reports every state again, changed or not. A state that is the same as the one published last
+     * on its topic is left out, unless the configuration asks for all of them. Whoever needs every state again, like
+     * Home Assistant when it comes online, gets that through {@link #forgetPublishedStates()}.
+     */
     public void publishState(ComponentSpec componentSpec, State<?> state) {
         String ttTopic = componentTopic(this.getBaseTopic(), componentSpec) + "/state";
-        this.publish(MqttLogger.What.PUBLISH, getLoggingStringForComponent(componentSpec), ttTopic, state.toString(), LOG::info);
+        String message = state.toString();
+        if (this.getConfiguration().getPublish().isStatesOnlyWhenChanged() && !everyReportCounts(componentSpec) && message.equals(this.publishedStates.get(ttTopic))) {
+            LOG.debug(() -> String.format("Not published, unchanged: %s %s", ttTopic, message));
+            return;
+        }
+        if (this.publish(MqttLogger.What.PUBLISH, getLoggingStringForComponent(componentSpec), ttTopic, message, this.getConfiguration().getMqtt().isRetained(), LOG::info)) {
+            this.publishedStates.put(ttTopic, message);
+        }
     }
 
-    private void publish(MqttLogger.What what, Supplier<String> logString, String topic, String message, Consumer<String> level) {
-        this.publish(what, logString, topic, message, this.getConfiguration().getMqtt().isRetained(), level);
+    /**
+     * An input without a long press duration reports its presses as they come from the central unit: two short presses
+     * in a row are the same state twice, and both are a press.
+     */
+    private static boolean everyReportCounts(ComponentSpec componentSpec) {
+        return componentSpec.getFunction() == Function.INPUT && !(componentSpec instanceof InputSpec input && input.getLongPressDurationMillis() != null);
     }
 
-    private void publish(MqttLogger.What what, Supplier<String> logString, String topic, String message, boolean retained, Consumer<String> level) {
+    /**
+     * Makes the next report of every state go out, also when it did not change: for when someone may have missed the
+     * states so far, or lost them.
+     */
+    public void forgetPublishedStates() {
+        this.publishedStates.clear();
+    }
+
+    private boolean publish(MqttLogger.What what, Supplier<String> logString, String topic, String message, boolean retained, Consumer<String> level) {
         String logStringValue = logString.get();
         try {
             if (this.mqttClient.isConnected()) {
                 level.accept(String.format(WHAT_LOG_PATTERNS.get(what), getWhat(what), logStringValue, topicToLogWithColors(topic) + payloadToLogWithColors(message)));
                 this.mqttClient.publish(topic, message.getBytes(StandardCharsets.UTF_8), retained);
+                return true;
             } else {
                 LOG.warn(() -> String.format(WHAT_LOG_PATTERNS.get(what), getWhat(what), logStringValue, topicToLogWithColors(topic) + payloadToLogWithColors(message) + AnsiOutput.toString(AnsiColor.RED, " : MQTT Client disconnected", AnsiColor.DEFAULT)));
             }
         } catch (Exception e) {
             LOG.warn("Could not publish to MQTT: {}", e.getMessage());
         }
+        return false;
     }
 
     private String getBaseTopic() {

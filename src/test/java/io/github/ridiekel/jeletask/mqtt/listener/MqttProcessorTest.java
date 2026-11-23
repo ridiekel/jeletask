@@ -6,6 +6,12 @@ import io.github.ridiekel.jeletask.HealthCheck;
 import io.github.ridiekel.jeletask.Teletask2MqttConfigurationProperties;
 import io.github.ridiekel.jeletask.client.spec.CentralUnit;
 import io.github.ridiekel.jeletask.client.spec.ComponentSpec;
+import io.github.ridiekel.jeletask.client.spec.state.impl.OnOffState;
+import io.github.ridiekel.jeletask.client.spec.state.impl.InputState;
+import io.github.ridiekel.jeletask.client.spec.TestComponents;
+import io.github.ridiekel.jeletask.client.spec.Function;
+import io.github.ridiekel.jeletask.client.builder.composer.config.statecalculator.OnOffToggleStateCalculator;
+import io.github.ridiekel.jeletask.client.builder.composer.config.statecalculator.InputStateCalculator;
 import io.github.ridiekel.jeletask.mockserver.LogCapture;
 import io.github.ridiekel.jeletask.mqtt.listener.MqttProcessorFixtures.FakeTeletaskClient;
 import io.github.ridiekel.jeletask.utilities.StringUtilities;
@@ -38,6 +44,7 @@ class MqttProcessorTest {
     private static final String AVAILABILITY_TOPIC = BASE_TOPIC + "/state";
     private static final String STOP_TOPIC = BASE_TOPIC + "/stop";
     private static final String REFRESH_TOPIC = BASE_TOPIC + "/refresh";
+    private static final String RELAY_1_STATE_TOPIC = BASE_TOPIC + "/relay/1/state";
     private static final String RELAY_1_SET_TOPIC = BASE_TOPIC + "/relay/1/set";
     private static final String DISCOVERY_TOPICS_TOPIC = "teletask2mqtt/bridges/fixture_client/discovery";
     private static final String RELAY_1_CONFIG_TOPIC = "homeassistant/light/fixture_central/relay_1/config";
@@ -557,6 +564,116 @@ class MqttProcessorTest {
 
         assertThat(mqtt.publishAttempts).containsExactly(BASE_TOPIC + "/relay/1/state", BASE_TOPIC + "/relay/2/state");
         assertThat(mqtt.published).extracting(Published::topic).containsExactly(BASE_TOPIC + "/relay/2/state");
+    }
+
+    @Test
+    void aStateThatDidNotChangeIsPublishedOnce() {
+        processor.startup();
+        mqtt.clearRecordings();
+        ComponentSpec relay = MqttProcessorFixtures.relay(1);
+
+        // The periodic refresh reports the same state again
+        processor.receive(List.of(relay));
+        processor.receive(List.of(relay));
+
+        assertThat(mqtt.published).extracting(Published::topic).containsExactly(RELAY_1_STATE_TOPIC);
+    }
+
+    @Test
+    void aStateThatChangedIsPublishedAgain() {
+        processor.startup();
+        mqtt.clearRecordings();
+        ComponentSpec relay = MqttProcessorFixtures.relay(1);
+
+        processor.receive(List.of(relay));
+        relay.setState(new OnOffState(OnOffToggleStateCalculator.ValidOnOffToggle.OFF));
+        processor.receive(List.of(relay));
+        relay.setState(new OnOffState(OnOffToggleStateCalculator.ValidOnOffToggle.ON));
+        processor.receive(List.of(relay));
+
+        assertThat(mqtt.published).extracting(Published::topic).containsExactly(RELAY_1_STATE_TOPIC, RELAY_1_STATE_TOPIC, RELAY_1_STATE_TOPIC);
+    }
+
+    @Test
+    void aRequestedRefreshPublishesStatesThatDidNotChange() {
+        processor.startup();
+        mqtt.clearRecordings();
+        ComponentSpec relay = MqttProcessorFixtures.relay(1);
+        processor.receive(List.of(relay));
+
+        processor.refreshStates();
+        processor.receive(List.of(relay));
+
+        assertThat(mqtt.published).extracting(Published::topic).containsExactly(RELAY_1_STATE_TOPIC, RELAY_1_STATE_TOPIC);
+    }
+
+    @Test
+    void publishingTheConfigPublishesStatesThatDidNotChange() {
+        processor.startup();
+        ComponentSpec relay = MqttProcessorFixtures.relay(1);
+        processor.receive(List.of(relay));
+
+        // Home Assistant came online: it may have lost the entities and their states
+        processor.publishConfig();
+        mqtt.clearRecordings();
+        processor.receive(List.of(relay));
+
+        assertThat(mqtt.published).extracting(Published::topic).containsExactly(RELAY_1_STATE_TOPIC);
+    }
+
+    @Test
+    void aReconnectToTheBrokerPublishesStatesThatDidNotChange() {
+        processor.startup();
+        ComponentSpec relay = MqttProcessorFixtures.relay(1);
+        processor.receive(List.of(relay));
+
+        mqtt.listener.connected(true);
+        MqttProcessor.afterReconnectWork().join();
+        mqtt.clearRecordings();
+        processor.receive(List.of(relay));
+
+        assertThat(mqtt.published).extracting(Published::topic).containsExactly(RELAY_1_STATE_TOPIC);
+    }
+
+    @Test
+    void aStateThatCouldNotBePublishedGoesOutAtTheNextReport() {
+        processor.startup();
+        mqtt.clearRecordings();
+        ComponentSpec relay = MqttProcessorFixtures.relay(1);
+        mqtt.connected = false;
+        processor.receive(List.of(relay));
+
+        mqtt.connected = true;
+        processor.receive(List.of(relay));
+
+        assertThat(mqtt.published).extracting(Published::topic).containsExactly(RELAY_1_STATE_TOPIC);
+    }
+
+    @Test
+    void everyReportIsPublishedWhenConfiguredSo() {
+        configuration.getPublish().setStatesOnlyWhenChanged(false);
+        processor.startup();
+        mqtt.clearRecordings();
+        ComponentSpec relay = MqttProcessorFixtures.relay(1);
+
+        processor.receive(List.of(relay));
+        processor.receive(List.of(relay));
+
+        assertThat(mqtt.published).extracting(Published::topic).containsExactly(RELAY_1_STATE_TOPIC, RELAY_1_STATE_TOPIC);
+    }
+
+    @Test
+    void everyPressOfAnInputWithoutLongPressIsPublished() {
+        processor.startup();
+        mqtt.clearRecordings();
+        ComponentSpec input = TestComponents.of(Function.INPUT, new InputState(InputStateCalculator.ValidInputState.SHORT_PRESS), 3);
+        input.setDescription("Input 3");
+
+        // Two short presses in a row: the same state twice, and both are a press
+        processor.receive(List.of(input));
+        processor.receive(List.of(input));
+
+        assertThat(mqtt.published).extracting(Published::topic).containsExactly(BASE_TOPIC + "/input/3/state", BASE_TOPIC + "/input/3/state");
     }
 
     @Test
