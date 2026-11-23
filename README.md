@@ -35,7 +35,7 @@ Upgrading to 7.0 needs no configuration changes for a correct `config.json`, but
 
 Upgrading to 7.1 needs no configuration changes for most setups. The bridge uses another MQTT client, which still speaks MQTT 3.1.1 but no longer falls back to MQTT 3.1, so the broker has to support MQTT 3.1.1 (every mosquitto since 1.3 does). A `TELETASK_MQTT_PASSWORD` without a `TELETASK_MQTT_USERNAME` is no longer sent; mosquitto refused such a connection anyway. Commands that arrive while the central unit is unreachable are dropped after 30 seconds instead of executed once it is back, so automations that relied on that have to send them again. The binary in the native image is now `/app/jeletask` instead of `/cnb/process/web`, which only matters if you override its entrypoint or health check.
 
-Upgrading to 7.1.4 needs no configuration changes, but the periodic refresh (`TELETASK_PUBLISH_STATES_INTERVAL`) no longer repeats every state on MQTT: a state is only published when it differs from the one published last. If something of yours relies on that repetition, set `TELETASK_PUBLISH_STATES_ONLY_WHEN_CHANGED=false`.
+Upgrading to 7.2 needs no configuration changes, but the periodic refresh (`TELETASK_PUBLISH_STATES_INTERVAL`) no longer repeats every state on MQTT: a state is only published when it differs from the one published last. If something of yours relies on that repetition, set `TELETASK_PUBLISH_STATES_ONLY_WHEN_CHANGED=false`.
 
 # Configuring
 
@@ -380,7 +380,7 @@ boot: auto
 `Dockerfile`
 
 ```dockerfile
-FROM ridiekel/jeletask2mqtt:7.1.4-native
+FROM ridiekel/jeletask2mqtt:7.2.0-native
 
 COPY --chmod=644 config.json /teletask2mqtt/config.json
 
