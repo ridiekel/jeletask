@@ -12,7 +12,7 @@ IMAGE="$1"
 PLATFORM="$2"
 TIMEOUT="${3:-600}"
 
-MOSQUITTO_IMAGE="${SMOKE_MOSQUITTO_IMAGE:-eclipse-mosquitto:2.1.2-alpine}"
+MOSQUITTO_IMAGE="${SMOKE_MOSQUITTO_IMAGE:-eclipse-mosquitto:2.1.4-alpine}"
 SOCAT_IMAGE="${SMOKE_SOCAT_IMAGE:-alpine/socat:1.8.1.3}"
 NAME="jeletask-smoke-${CI_JOB_ID:-$$}"
 

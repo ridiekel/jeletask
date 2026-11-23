@@ -23,7 +23,7 @@ final class ResilienceContainers implements ResilienceNetwork {
     private static final Duration STARTUP_TIMEOUT = Duration.ofMinutes(5);
 
     private final Network network = Network.newNetwork();
-    private final GenericContainer<?> broker = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2.0.22"))
+    private final GenericContainer<?> broker = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2.0.23"))
             .withNetwork(this.network)
             .withNetworkAliases(BROKER_ALIAS)
             .withExposedPorts(BROKER_PORT)

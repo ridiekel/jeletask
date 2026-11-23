@@ -134,7 +134,7 @@ class HiveMqConnectionTest {
 
         @BeforeAll
         static void startBroker() {
-            broker = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2.1.2-alpine"))
+            broker = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2.1.4-alpine"))
                     .withExposedPorts(1883)
                     .withCommand("mosquitto", "-c", "/mosquitto-no-auth.conf")
                     .waitingFor(Wait.forListeningPort())
