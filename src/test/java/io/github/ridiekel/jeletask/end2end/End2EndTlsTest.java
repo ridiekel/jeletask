@@ -53,7 +53,7 @@ class End2EndTlsTest {
     @BeforeAll
     static void startBroker() {
         ca = TestCertificates.ca("jeletask end2end ca");
-        GenericContainer<?> container = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:latest"));
+        GenericContainer<?> container = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2.1.4-alpine"));
         TestCertificates.Issued server = TestCertificates.server(ca, container.getHost(), "localhost", "127.0.0.1");
         broker = container
                 .withExposedPorts(8883)

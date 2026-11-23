@@ -47,7 +47,7 @@ class End2EndReconnectWithLoginTest {
 
     @BeforeAll
     static void startBroker() {
-        broker = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:latest"))
+        broker = new GenericContainer<>(DockerImageName.parse("eclipse-mosquitto:2.1.4-alpine"))
                 .withExposedPorts(1883)
                 .withCopyToContainer(Transferable.of(CONFIG), "/mosquitto/config/login.conf")
                 .withCommand("sh", "-c", "mosquitto_passwd -b -c /mosquitto/config/passwd " + USER + " " + PASSWORD

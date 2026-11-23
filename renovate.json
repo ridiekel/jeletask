@@ -8,7 +8,8 @@
     "maven",
     "dockerfile",
     "gitlabci",
-    "maven-wrapper"
+    "maven-wrapper",
+    "custom.regex"
   ],
   "ignorePaths": [
     "**/node_modules/**",
@@ -17,6 +18,20 @@
     "**/examples/**"
   ],
   "commitBody":"Renovate Bot <bot@renovateapp.com>",
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Container images of the tests and the smoke test, which are named in Java and shell code instead of in a Dockerfile",
+      "fileMatch": [
+        "^src/test/java/.+\\.java$",
+        "^ci/.+\\.sh$"
+      ],
+      "matchStrings": [
+        "(?<depName>eclipse-mosquitto|ghcr\\.io/shopify/toxiproxy|alpine/socat):(?<currentValue>\\d[\\w.-]*)"
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ],
   "packageRules": [
     {
       "matchUpdateTypes": [
