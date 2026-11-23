@@ -7,6 +7,10 @@ import org.junit.jupiter.api.Test;
 class End2EndGeneralMoodTest extends MockingTeletaskTestSupport {
     @Test
     void generalmood() {
+        // The toggle only turns it off when it is on, whatever state an earlier test left it in
+        teletask().generalmood(60).ensureOn();
+        ha().web().generalmood(60).shouldBeChecked();
+
         ha().web().generalmood(60).toggle();
         mqtt().expect().generalmood(60).lastStateMessage().toHave().state().off();
         ha().web().generalmood(60).toggle();
@@ -27,6 +31,10 @@ class End2EndGeneralMoodTest extends MockingTeletaskTestSupport {
 
     @Test
     void generalmoodLight() {
+        // The toggle only turns it off when it is on, whatever state an earlier test left it in
+        teletask().generalmood(61).ensureOn();
+        ha().web().generalmood(61).shouldBeChecked();
+
         ha().web().generalmood(61).toggle();
         mqtt().expect().generalmood(61).lastStateMessage().toHave().state().off();
         ha().web().generalmood(61).toggle();
@@ -47,6 +55,8 @@ class End2EndGeneralMoodTest extends MockingTeletaskTestSupport {
 
     @Test
     void generalmoodScene() {
+        // Turning it off only reports a state when it is on, whatever state an earlier test left it in
+        teletask().generalmood(62).ensureOn();
         teletask().generalmood(62).turnOff();
         mqtt().expect().generalmood(62).lastStateMessage().toHave().state().off();
         ha().web().generalmoodScene(62).click();

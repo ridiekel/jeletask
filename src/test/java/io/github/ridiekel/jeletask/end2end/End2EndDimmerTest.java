@@ -7,6 +7,10 @@ import org.junit.jupiter.api.Test;
 class End2EndDimmerTest extends MockingTeletaskTestSupport {
     @Test
     void dimmer() {
+        // The toggle only turns it on when it is off, whatever state an earlier test left it in
+        teletask().dimmer(9).ensureOff();
+        ha().web().dimmer(9).shouldNotBeChecked();
+
         ha().web().dimmer(9).toggle();
         mqtt().expect().dimmer(9).lastStateMessage().toHave().state().dimmerOn();
         ha().web().dimmer(9).toggle();

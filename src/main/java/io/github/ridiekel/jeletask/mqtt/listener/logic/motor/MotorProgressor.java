@@ -60,6 +60,9 @@ public class MotorProgressor extends TimerTask {
             }
         } else {
             removeMotor(motor);
+            // The timer only publishes motors that run. A refresh of a motor at rest and the event that ends a run both
+            // end up here, and without this Home Assistant never hears where a motor that stands still is.
+            this.processor.accept(motor, state);
         }
     }
 

@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -33,7 +34,6 @@ class LongPressInputCaptorTest {
         testComponent = TestComponents.of(Function.INPUT, new InputState(InputStateCalculator.ValidInputState.OPEN), 1);
         testComponent.setDescription("Test Button");
         ((InputSpec) testComponent).setLongPressDurationMillis(500);
-        captor.update(testComponent);
     }
 
     @Test
@@ -135,14 +135,33 @@ class LongPressInputCaptorTest {
 
     @Test
     @Timeout(2)
-    void testCancelledPress_NoPublicationIfNeverStarted() {
+    void testOpenWithoutPress_PublishesNotPressed() {
+        // What a refresh of the states reports for an input that nobody presses
         testComponent.setState(new InputState(InputStateCalculator.ValidInputState.OPEN));
 
         captor.update(testComponent);
-        staysAt(0, 200);
+        captor.update(testComponent);
+        staysAt(2, 200);
 
-        assertTrue(testProcessor.getPublishedStates().isEmpty(),
-                "Should not publish anything if button was never pressed");
+        assertThat(testProcessor.getPublishedStates()).extracting(InputState::getState)
+                .containsExactly(InputStateCalculator.ValidInputState.NOT_PRESSED, InputStateCalculator.ValidInputState.NOT_PRESSED);
+    }
+
+    @Test
+    @Timeout(3)
+    void testOpenRepeatedAfterAPress_PublishesNotPressedAgain() throws InterruptedException {
+        testComponent.setState(new InputState(InputStateCalculator.ValidInputState.CLOSED));
+        captor.update(testComponent);
+        holdButtonFor(100);
+        testComponent.setState(new InputState(InputStateCalculator.ValidInputState.OPEN));
+        captor.update(testComponent);
+        assertTrue(testProcessor.waitForPublications(2, 500), "Should publish SHORT_PRESS and NOT_PRESSED");
+
+        // The refresh of the states after the press
+        captor.update(testComponent);
+        staysAt(3, 200);
+
+        assertEquals(InputStateCalculator.ValidInputState.NOT_PRESSED, testProcessor.getPublishedStates().get(2).getState());
     }
 
     @Test
@@ -163,6 +182,47 @@ class LongPressInputCaptorTest {
 
         Long pressDuration = ((LongPressInputCaptor.Captor) published.get(0)).getPressDurationMillis();
         assertTrue(pressDuration < 500, "Very short press should be < 500ms");
+    }
+
+    @Test
+    @Timeout(3)
+    void testClosedRepeatedWhileHeld_DoesNotRestartThePress() throws InterruptedException {
+        testComponent.setState(new InputState(InputStateCalculator.ValidInputState.CLOSED));
+        captor.update(testComponent);
+        holdButtonFor(300);
+
+        // The periodic refresh of the states reports the input as closed again while it is still held
+        captor.update(testComponent);
+
+        assertTrue(testProcessor.waitForPublications(2, 1000), "Should receive 2 publications within timeout");
+
+        List<InputState> published = testProcessor.getPublishedStates();
+        assertEquals(InputStateCalculator.ValidInputState.LONG_PRESS, published.get(0).getState(),
+                "The press is measured from the first CLOSED, not from the repeated one");
+        assertEquals(InputStateCalculator.ValidInputState.NOT_PRESSED, published.get(1).getState());
+        staysAt(2, 700);
+    }
+
+    @Test
+    @Timeout(4)
+    void testClosedRepeatedAfterLongPress_DoesNotPressAgainUntilReleased() throws InterruptedException {
+        testComponent.setState(new InputState(InputStateCalculator.ValidInputState.CLOSED));
+        captor.update(testComponent);
+        assertTrue(testProcessor.waitForPublications(2, 1000), "Should receive 2 publications within timeout");
+
+        // Still held: the periodic refresh of the states reports the input as closed again
+        captor.update(testComponent);
+        staysAt(2, 700);
+
+        testComponent.setState(new InputState(InputStateCalculator.ValidInputState.OPEN));
+        captor.update(testComponent);
+        staysAt(2, 100);
+
+        // Once released, the next press counts again
+        testComponent.setState(new InputState(InputStateCalculator.ValidInputState.CLOSED));
+        captor.update(testComponent);
+        assertTrue(testProcessor.waitForPublications(4, 1000), "Should receive 4 publications within timeout");
+        assertEquals(InputStateCalculator.ValidInputState.LONG_PRESS, testProcessor.getPublishedStates().get(2).getState());
     }
 
     // The captor measures the press with System.currentTimeMillis() and has no injectable clock,

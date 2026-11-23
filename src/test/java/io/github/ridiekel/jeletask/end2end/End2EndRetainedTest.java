@@ -34,6 +34,8 @@ class End2EndRetainedTest extends MockingTeletaskTestSupport {
     @AfterEach
     void restoreDefaults() throws MqttException {
         this.config.getMqtt().setRetained(false);
+        // Back to the state the mock starts with, the other tests share this central unit
+        this.teletask().relay(10).turnOn();
         // States retained during a test would stick around on the broker for the other tests
         for (String topic : retained(this.config.getMqtt().getPrefix() + "/+/+/+/state").keySet()) {
             clear(topic);
@@ -246,6 +248,8 @@ class End2EndRetainedTest extends MockingTeletaskTestSupport {
     void statesAreOnlyRetainedWhenConfigured() throws MqttException {
         String stateTopic = this.config.getMqtt().getPrefix() + "/+/relay/10/state";
 
+        // Turning it off only reports a state when it is on, whatever state an earlier test left it in
+        this.teletask().relay(10).ensureOn();
         this.teletask().relay(10).turnOff();
         this.mqtt().expect().relay(10).lastStateMessage().toHave().state().off();
         this.teletask().relay(10).turnOn();

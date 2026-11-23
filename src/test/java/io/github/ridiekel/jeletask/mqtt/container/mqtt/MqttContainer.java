@@ -246,6 +246,34 @@ public class MqttContainer extends GenericContainer<MqttContainer> {
                 return lastStateMessage(0);
             }
 
+            /**
+             * Waits for these states right after each other among the state messages, wherever that is. For a component
+             * that a refresh of the states can report in between: counting back from the last message then points at
+             * the wrong one.
+             */
+            public void statesInOrder(Enum<?>... expected) {
+                MqttContainer container = this.mqttBuilder.mqttContainer;
+                String topic = "test_prefix_teletask2mqtt/MAN_TEST_localhost/" + this.function.toString().toLowerCase() + "/" + this.number + "/state";
+                List<String> wanted = Arrays.stream(expected).map(Enum::name).toList();
+                AtomicReference<List<String>> actual = new AtomicReference<>(List.of());
+                try {
+                    Awaitility.await("states in order: " + wanted)
+                            .pollInterval(250, TimeUnit.MILLISECONDS)
+                            .atMost(10, TimeUnit.SECONDS)
+                            .until(() -> {
+                                actual.set(List.copyOf(container.captures).stream()
+                                        .filter(capture -> Objects.equals(capture.getTopic(), topic))
+                                        .map(capture -> String.valueOf(capture.getComponentState(container.centralUnit, this.function, this.number).getState()))
+                                        .toList());
+                                return Collections.indexOfSubList(actual.get(), wanted) >= 0;
+                            });
+                } catch (Exception e) {
+                    LOGGER.error(AnsiOutput.toString(AnsiColor.BRIGHT_RED, "[FAILED] Messages in topic '", topic, "' expected to have in order: ", wanted, " - but were: ", AnsiColor.RED, actual.get(), AnsiColor.DEFAULT));
+                    throw e;
+                }
+                LOGGER.info(AnsiOutput.toString(AnsiColor.BRIGHT_GREEN, "[SUCCESS] Messages in topic '", topic, "' have in order: ", wanted, AnsiColor.DEFAULT));
+            }
+
             public TopicExpectationBuilder lastStateMessage(int index) {
                 return new TopicExpectationBuilder(this, index, "state");
             }

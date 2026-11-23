@@ -115,13 +115,16 @@ class MotorProgressorTest {
     }
 
     @Test
-    void aMotorThatIsNotOnIsNotTracked() {
-        progressor.update(motor(1, OnOffToggleStateCalculator.ValidOnOffToggle.OFF, 10, 20, LONG_RUN));
-        progressor.update(motor(2, null, 10, 20, LONG_RUN));
+    void aMotorThatIsNotOnIsPublishedAsReportedAndNotTracked() {
+        // What a refresh of the states reports for a motor at rest: only this tells Home Assistant where it is
+        ComponentSpec off = motor(1, OnOffToggleStateCalculator.ValidOnOffToggle.OFF, 10, 20, LONG_RUN);
+        ComponentSpec withoutPower = motor(2, null, 10, 20, LONG_RUN);
+        progressor.update(off);
+        progressor.update(withoutPower);
 
         progressor.run();
 
-        Assertions.assertThat(published).isEmpty();
+        Assertions.assertThat(published).containsExactly(off, withoutPower);
     }
 
     @Test
@@ -156,7 +159,8 @@ class MotorProgressorTest {
         progressor.update(motor);
         progressor.run();
 
-        Assertions.assertThat(published).isEmpty();
+        // Once, as the event reported it: the timer has nothing left to say about a motor that stopped
+        Assertions.assertThat(published).containsExactly(motor);
     }
 
     @Test

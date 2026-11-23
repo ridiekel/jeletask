@@ -34,11 +34,8 @@ public final class FakeCentral implements AutoCloseable {
     private volatile java.util.function.Function<Frame, byte[]> responder = frame -> NO_RESPONSE;
 
     public FakeCentral() {
-        try (ServerSocket reserved = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
-            this.port = reserved.getLocalPort();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        // Clients keep trying to connect while this central is offline: see FreePort for why port 0 will not do
+        this.port = FreePort.find();
     }
 
     public int port() {
