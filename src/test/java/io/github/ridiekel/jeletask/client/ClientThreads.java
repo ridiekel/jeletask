@@ -1,6 +1,7 @@
 package io.github.ridiekel.jeletask.client;
 
 import org.awaitility.core.ConditionFactory;
+import org.awaitility.core.ConditionTimeoutException;
 
 import java.time.Duration;
 import java.util.List;
@@ -34,6 +35,22 @@ public final class ClientThreads {
     }
 
     public void awaitAllGone() {
-        eventually().until(() -> started().isEmpty());
+        try {
+            eventually().until(() -> started().isEmpty());
+        } catch (ConditionTimeoutException e) {
+            // Says which thread stayed and where it hangs: the timeout alone does not
+            throw new AssertionError("Client threads still alive: " + stackTraces(), e);
+        }
+    }
+
+    private String stackTraces() {
+        StringBuilder traces = new StringBuilder();
+        for (Thread thread : started()) {
+            traces.append(System.lineSeparator()).append(thread.getName()).append(" (").append(thread.getState()).append(")");
+            for (StackTraceElement element : thread.getStackTrace()) {
+                traces.append(System.lineSeparator()).append("    at ").append(element);
+            }
+        }
+        return traces.toString();
     }
 }

@@ -67,6 +67,8 @@ public final class TeletaskClientImpl implements TeletaskReceiver, TeletaskClien
     private final AtomicBoolean started = new AtomicBoolean(false);
     private final AtomicBoolean starting = new AtomicBoolean(false);
     private final AtomicBoolean stopping = new AtomicBoolean(false);
+    // Guards the moves between started and starting, so nobody sees the two flags halfway a move
+    private final Object lifecycle = new Object();
     // Counts the connections that were made, to tell the current one from an earlier one
     private final AtomicInteger connections = new AtomicInteger();
     private final AtomicBoolean eventListenerQueued = new AtomicBoolean(false);
@@ -160,15 +162,45 @@ public final class TeletaskClientImpl implements TeletaskReceiver, TeletaskClien
     }
 
     private void withStarted(Runnable runnable) {
+        if (this.claimStart()) {
+            this.connectAndStart();
+        }
         if (!started.get()) {
-            if (!starting.get()) {
-                this.start();
-            }
-
             Wait.until("Teletask Client Startup", Duration.ofSeconds(30), Duration.ofMillis(100), started::get);
         }
 
         runnable.run();
+    }
+
+    /**
+     * Whether the caller has to start the client: true for exactly one caller, and only when the client is neither
+     * started nor on its way there. Looking at both flags one after the other is not enough: a reconnect that ends in
+     * between looks like a client that never started, and two callers at once would both start it.
+     */
+    private boolean claimStart() {
+        synchronized (this.lifecycle) {
+            if (this.started.get() || this.starting.get()) {
+                return false;
+            }
+            this.starting.set(true);
+            return true;
+        }
+    }
+
+    private void beginStarting() {
+        synchronized (this.lifecycle) {
+            this.starting.set(true);
+            this.started.set(false);
+        }
+    }
+
+    private void endStarting(boolean succeeded) {
+        synchronized (this.lifecycle) {
+            if (succeeded) {
+                this.started.set(true);
+            }
+            this.starting.set(false);
+        }
     }
 
     @Override
@@ -187,9 +219,12 @@ public final class TeletaskClientImpl implements TeletaskReceiver, TeletaskClien
     }
 
     public void start() {
-        this.starting.set(true);
-        this.started.set(false);
+        this.beginStarting();
+        this.connectAndStart();
+    }
 
+    private void connectAndStart() {
+        boolean succeeded = false;
         try {
             LOG.info("Starting IO service...");
             this.startIoService();
@@ -206,9 +241,9 @@ public final class TeletaskClientImpl implements TeletaskReceiver, TeletaskClien
             LOG.info("Starting keepalive...");
             this.startKeepAlive();
 
-            this.started.set(true);
+            succeeded = true;
         } finally {
-            this.starting.set(false);
+            this.endStarting(succeeded);
         }
     }
 
@@ -268,9 +303,9 @@ public final class TeletaskClientImpl implements TeletaskReceiver, TeletaskClien
 
     public void restart() {
         // Also counts as starting: a call in the meantime has to wait for this reconnect, not begin a second one
-        this.starting.set(true);
-        this.started.set(false);
+        this.beginStarting();
 
+        boolean succeeded = false;
         try {
             this.closeInputStream();
             this.closeOutputStream();
@@ -284,9 +319,9 @@ public final class TeletaskClientImpl implements TeletaskReceiver, TeletaskClien
                 this.sendLogEventMessages(new LogState(OnOffToggleStateCalculator.ValidOnOffToggle.ON));
             });
 
-            this.started.set(true);
+            succeeded = true;
         } finally {
-            this.starting.set(false);
+            this.endStarting(succeeded);
         }
     }
 

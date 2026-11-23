@@ -32,6 +32,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static io.github.ridiekel.jeletask.client.TestCentralUnit.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -194,11 +195,41 @@ class TeletaskClientImplConnectionTest {
         this.central.goOnline();
 
         eventually().until(() -> restart.isDone() && call.isDone());
-        assertFalse(restart.isCompletedExceptionally());
-        assertFalse(call.isCompletedExceptionally());
+        // Not isCompletedExceptionally: a failure here has to show the exception that caused it
+        assertThat(restart).succeedsWithin(Duration.ZERO);
+        assertThat(call).succeedsWithin(Duration.ZERO);
         eventually().until(() -> groupGetFunctionsOn(1).contains(Function.RELAY));
         assertEquals(2, this.central.connectionCount());
         assertThat(this.threads.started()).extracting(Thread::getName).containsOnlyOnce("keep-alive", "event-listener");
+    }
+
+    @Test
+    void callsAtTheSameTimeOnAClientThatNeverStartedStartItOnce() {
+        this.central.goOnline();
+        // The callers have to find the client not started at the very same moment, so they spin instead of waiting for a latch
+        int callers = Math.max(2, Runtime.getRuntime().availableProcessors() - 1);
+        for (int attempt = 1; attempt <= 5; attempt++) {
+            TeletaskClientImpl client = client(TestCentralUnit.withoutKeepAlive(this.central.port()));
+            AtomicInteger ready = new AtomicInteger();
+            AtomicBoolean go = new AtomicBoolean();
+            List<CompletableFuture<Void>> calls = new ArrayList<>();
+            for (int i = 0; i < callers; i++) {
+                calls.add(CompletableFuture.runAsync(() -> {
+                    ready.incrementAndGet();
+                    while (!go.get()) {
+                        Thread.onSpinWait();
+                    }
+                    client.groupGet();
+                }, runnable -> Thread.ofPlatform().daemon().name("caller").start(runnable)));
+            }
+            eventually().until(() -> ready.get() == callers);
+
+            go.set(true);
+
+            calls.forEach(call -> assertThat(call).succeedsWithin(Duration.ofSeconds(20)));
+            assertEquals(attempt, this.central.connectionCount());
+        }
+        assertThat(this.threads.started()).extracting(Thread::getName).filteredOn("io"::equals).hasSize(5);
     }
 
     @Test
