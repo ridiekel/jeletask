@@ -157,6 +157,15 @@ public class HomeAssistantContainer extends GenericContainer<HomeAssistantContai
             }
         });
 
+        // The state of the bridge itself only goes out together with the config, so after the birth message of Home
+        // Assistant it tells that the bridge answered it.
+        AtomicBoolean bridgeAnsweredBirth = new AtomicBoolean(false);
+        this.mqttContainer.subscribe("+/+/sensor/-1/state", (t, m) -> {
+            if (haOnline.get()) {
+                bridgeAnsweredBirth.set(true);
+            }
+        });
+
         super.start();
 
         this.followOutput(new RedirectingSlf4jLogConsumer(this.getClass(), AnsiColor.MAGENTA, "ha-container-log"));
@@ -186,6 +195,12 @@ public class HomeAssistantContainer extends GenericContainer<HomeAssistantContai
                     List<Entity> states = this.teletaskStates();
                     return states.size() >= this.centralUnit.getAllComponents().size();
                 });
+
+        // The bridge answers the birth message a few seconds later with its config and every state. A test that runs
+        // meanwhile and removes the config would get it right back.
+        Awaitility.await("The bridge answered the birth message of Home Assistant")
+                .atMost(1, TimeUnit.MINUTES)
+                .until(bridgeAnsweredBirth::get);
 
         LOG.info(AnsiOutput.toString(AnsiColor.BRIGHT_MAGENTA, "Home Assistant online according to published entities:", AnsiColor.DEFAULT));
         this.teletaskStates().forEach(state -> {

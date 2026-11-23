@@ -49,6 +49,7 @@ class MqttProcessorTest {
     private static final String DISCOVERY_TOPICS_TOPIC = "teletask2mqtt/bridges/fixture_client/discovery";
     private static final String RELAY_1_CONFIG_TOPIC = "homeassistant/light/fixture_central/relay_1/config";
     private static final String BRIDGE_CONFIG_TOPIC = "homeassistant/sensor/fixture_central/sensor_-1/config";
+    private static final String BRIDGE_STATE_TOPIC = BASE_TOPIC + "/sensor/-1/state";
     private static final Duration AWAIT = Duration.ofSeconds(10);
 
     private final FakeTeletaskClient teletask = new FakeTeletaskClient();
@@ -63,6 +64,11 @@ class MqttProcessorTest {
             exitCodes::add,
             () -> mqttFactory.create()
     );
+
+    {
+        // No Home Assistant here that needs time to subscribe
+        processor.setStateDelayAfterConfig(Duration.ZERO);
+    }
 
     private final Map<String, String> retainedOnBroker = new ConcurrentHashMap<>();
     // Published by someone else while the bridge subscribes, so not retained
@@ -237,6 +243,29 @@ class MqttProcessorTest {
         assertThat(clearedTopics()).containsExactly(stale);
         assertThat(mqtt.published).extracting(Published::topic).contains(RELAY_1_CONFIG_TOPIC);
         assertThat(mqtt.subscribed).contains(STOP_TOPIC);
+    }
+
+    /**
+     * Home Assistant subscribes to the state topic of an entity a moment after its config arrived. The state of the
+     * bridge never changes, so published before that it would stay unknown.
+     */
+    @Test
+    void theStatesWaitUntilHomeAssistantHadTimeToSubscribeAfterTheConfig() throws InterruptedException {
+        processor.startup();
+        mqtt.clearRecordings();
+        processor.setStateDelayAfterConfig(AWAIT.multipliedBy(3));
+
+        Thread publishing = Thread.ofPlatform().daemon().name("publish-config").start(processor::publishConfig);
+
+        Awaitility.await("the config is out, the states are not").atMost(AWAIT).during(Duration.ofMillis(300)).until(() -> {
+            List<String> topics = mqtt.published.stream().map(Published::topic).toList();
+            return topics.contains(RELAY_1_CONFIG_TOPIC) && topics.contains(BRIDGE_CONFIG_TOPIC) && !topics.contains(BRIDGE_STATE_TOPIC);
+        });
+
+        // Cuts the wait short, like a shutdown would
+        publishing.interrupt();
+        publishing.join(AWAIT);
+        assertThat(mqtt.published).extracting(Published::topic).contains(BRIDGE_STATE_TOPIC);
     }
 
     @Test
