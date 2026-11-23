@@ -1,6 +1,7 @@
 package io.github.ridiekel.jeletask.mqtt.listener;
 
 import io.github.ridiekel.jeletask.Teletask2MqttConfigurationProperties.MqttConfiguration;
+import io.github.ridiekel.jeletask.mockserver.FreePort;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
@@ -13,8 +14,6 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.utility.DockerImageName;
 
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
@@ -50,10 +49,7 @@ class HiveMqConnectionTest {
 
     @Test
     void theFirstConnectFailsRightAwayAndDoesNotKeepTrying() throws IOException {
-        int closedPort;
-        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            closedPort = socket.getLocalPort();
-        }
+        int closedPort = FreePort.find();
         MqttConnection connection = this.connection();
         long start = System.nanoTime();
 

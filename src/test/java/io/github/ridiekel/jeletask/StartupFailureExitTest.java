@@ -1,6 +1,7 @@
 package io.github.ridiekel.jeletask;
 
 import org.awaitility.Awaitility;
+import io.github.ridiekel.jeletask.mockserver.FreePort;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledInNativeImage;
 import org.junit.jupiter.api.io.TempDir;
@@ -8,8 +9,6 @@ import org.springframework.boot.SpringApplicationAotProcessor;
 
 import java.io.File;
 import java.io.IOException;
-import java.net.InetAddress;
-import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -129,9 +128,7 @@ class StartupFailureExitTest {
                 .collect(Collectors.joining(File.pathSeparator));
     }
 
-    private static int closedPort() throws IOException {
-        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
-            return socket.getLocalPort();
-        }
+    private static int closedPort() {
+        return FreePort.find();
     }
 }
