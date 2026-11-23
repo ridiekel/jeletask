@@ -10,7 +10,13 @@
     "gitlabci",
     "maven-wrapper"
   ],
-  "commitBody": "Renovate Bot <bot@renovateapp.com>",
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/bower_components/**",
+    "**/vendor/**",
+    "**/examples/**"
+  ],
+  "commitBody":"Renovate Bot <bot@renovateapp.com>",
   "packageRules": [
     {
       "matchUpdateTypes": [
