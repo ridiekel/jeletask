@@ -6,6 +6,7 @@ import io.github.ridiekel.jeletask.client.builder.composer.MessageHandlerFactory
 import io.github.ridiekel.jeletask.client.spec.component.StringSensorSpec;
 import io.github.ridiekel.jeletask.client.spec.state.State;
 import io.github.ridiekel.jeletask.client.spec.state.impl.StringState;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 import org.apache.commons.lang3.StringUtils;
@@ -38,6 +39,8 @@ public class CentralUnit {
     private String version;
     private int port;
     private Map<Function, List<ComponentSpec>> componentsTypes = new LinkedHashMap<>();
+    // Only ever built by getAllComponents(), which guards it: no setter that would bypass that
+    @Setter(AccessLevel.NONE)
     private List<ComponentSpec> allComponents;
     private CentralUnitType type;
     private ComponentSpec bridge;
@@ -83,12 +86,16 @@ public class CentralUnit {
         return this.getAllComponents().stream().filter(c -> c.getFunction() == function);
     }
 
+    /**
+     * Built on the first call, and only handed out once it is complete: callers on other threads never see the list
+     * while the bridge, the devices and the components are still being added to it.
+     */
     @JsonIgnore
-    public List<ComponentSpec> getAllComponents() {
+    public synchronized List<ComponentSpec> getAllComponents() {
         if (this.allComponents == null) {
-            this.allComponents = new ArrayList<>();
+            List<ComponentSpec> all = new ArrayList<>();
 
-            this.allComponents.add(getBridgeComponent());
+            all.add(getBridgeComponent());
 
             Map<String, ComponentSpec> devices = new HashMap<>();
             for (Map.Entry<Function, List<ComponentSpec>> components : componentsTypes.entrySet()) {
@@ -101,15 +108,16 @@ public class CentralUnit {
                             return device;
                         })
                         .collect(Collectors.toSet());
-                this.allComponents.addAll(deviceSpecs);
+                all.addAll(deviceSpecs);
 
-                this.allComponents.addAll(componentsOfType);
+                all.addAll(componentsOfType);
             }
 
             devices.forEach((key, value) ->
-                    ((StringState) value.getState()).setState(String.valueOf(this.allComponents.stream().filter(c -> Objects.equals(c.getDevice(), key)).count())));
+                    ((StringState) value.getState()).setState(String.valueOf(all.stream().filter(c -> Objects.equals(c.getDevice(), key)).count())));
 
             this.componentsTypes = null; //We no longer need this, so we can free up some memory
+            this.allComponents = all;
         }
         return this.allComponents;
     }
