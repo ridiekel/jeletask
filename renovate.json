@@ -22,9 +22,9 @@
     {
       "customType": "regex",
       "description": "Container images of the tests and the smoke test, which are named in Java and shell code instead of in a Dockerfile",
-      "fileMatch": [
-        "^src/test/java/.+\\.java$",
-        "^ci/.+\\.sh$"
+      "managerFilePatterns": [
+        "/^src/test/java/.+\\.java$/",
+        "/^ci/.+\\.sh$/"
       ],
       "matchStrings": [
         "(?<depName>eclipse-mosquitto|ghcr\\.io/shopify/toxiproxy|alpine/socat):(?<currentValue>\\d[\\w.-]*)"
