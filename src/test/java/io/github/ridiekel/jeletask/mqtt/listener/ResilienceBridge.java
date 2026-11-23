@@ -77,6 +77,8 @@ final class ResilienceBridge implements AutoCloseable {
         this.processor = new MqttProcessor(this.unit, this.client, configuration, _ -> {
             // Nothing asks this bridge to exit, a scenario would notice it stops answering
         }, () -> this.bridgeMqtt = new HiveMqConnection());
+        // Nothing here needs time to subscribe after the config, like Home Assistant does
+        this.processor.setStateDelayAfterConfig(Duration.ZERO);
         this.baseTopic = MqttProcessorFixtures.BASE_TOPIC;
 
         central.respondWith(this::respond);

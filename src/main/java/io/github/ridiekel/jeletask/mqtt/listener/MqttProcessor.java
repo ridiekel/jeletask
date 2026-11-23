@@ -106,6 +106,11 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
     private Duration resubscribeDelay = Duration.ofSeconds(5);
     @Setter(AccessLevel.PACKAGE)
     private Duration startupRetryDelay = Duration.ofSeconds(10);
+    // Home Assistant subscribes to the state topic of an entity only a moment after its discovery config: it collects
+    // subscriptions until none was added for 0.1 seconds. States are not retained by default, so a state published
+    // before that is lost, and one that never changes would stay unknown.
+    @Setter(AccessLevel.PACKAGE)
+    private Duration stateDelayAfterConfig = Duration.ofSeconds(1);
 
     // Required: with more than one constructor, Spring otherwise looks for a no-arg one.
     @Autowired
@@ -441,8 +446,18 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
                 Thread.currentThread().interrupt();
             }
         });
+        // Whoever calls this publishes states next, like the ones below: not before Home Assistant listens for them
+        this.sleepUnlessInterrupted(this.stateDelayAfterConfig);
         checkAndPublishConnectedStatus();
         this.centralUnit.getAllComponents().stream().filter(c -> c.getNumber() < 0).sorted(Comparator.comparing(ComponentSpec::getNumber).thenComparing(ComponentSpec::getFunction)).forEach(component -> this.publishState(component, component.getState()));
+    }
+
+    private void sleepUnlessInterrupted(Duration duration) {
+        try {
+            Thread.sleep(duration);
+        } catch (InterruptedException _) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     /**
