@@ -44,7 +44,25 @@ public class LongPressInputCaptor {
         if (Objects.equals(state, InputStateCalculator.ValidInputState.CLOSED)) {
             startPress(component);
         } else {
+            release(component);
+        }
+    }
+
+    private void release(ComponentSpec component) {
+        Captor captor = getCaptor(component);
+        boolean wasHeld;
+        synchronized (captor) {
+            wasHeld = captor.isHeld();
+            captor.release();
+        }
+        if (wasHeld) {
             stopPress(component);
+        } else {
+            // Open and it already was: a refresh of the states. Nothing else reports an input that nobody presses, and
+            // without this Home Assistant shows it as unknown until the first press.
+            Captor idle = new Captor(captor.getLongPressConfigInMillis());
+            logConditional("IDLE", component, idle);
+            this.processor.publishState(component, idle);
         }
     }
 
@@ -84,6 +102,11 @@ public class LongPressInputCaptor {
     public void startPress(ComponentSpec component) {
         Captor captor = this.getCaptor(component);
         synchronized (captor) {
+            // A refresh of the states reports a held input as closed again: that is the same press, not a new one.
+            // This also holds after the long press was published, until the input is released.
+            if (captor.isHeld()) {
+                return;
+            }
             captor.startPress(() -> this.stopPress(component));
             logConditional("STARTED", component, captor);
         }
@@ -126,6 +149,9 @@ public class LongPressInputCaptor {
                 });
         @JsonIgnore
         private List<RunningTimer> timers = new ArrayList<>();
+        // Closed and not opened since. Outlives reset(): the long press timer ends the press while the input is still held.
+        @JsonIgnore
+        private boolean held;
 
         private final long longPressConfigInMillis;
 
@@ -139,7 +165,17 @@ public class LongPressInputCaptor {
             this.timers.clear();
         }
 
+        @JsonIgnore
+        public boolean isHeld() {
+            return this.held;
+        }
+
+        public void release() {
+            this.held = false;
+        }
+
         public void startPress(Runnable onTimeout) {
+            this.held = true;
             this.startPressTime = System.currentTimeMillis();
             RunningTimer runningTimer = new RunningTimer(onTimeout);
             EXECUTOR_SERVICE.schedule(runningTimer, longPressConfigInMillis, TimeUnit.MILLISECONDS);
