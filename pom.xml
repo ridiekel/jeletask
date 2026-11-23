@@ -28,8 +28,10 @@
         <third-party.directory>${project.build.directory}/third-party</third-party.directory>
         <!-- Heap cap for native-image (native and nativeTest). Without it GraalVM takes up to ~45% of the host,
              about 28 GB on the CI host, and two concurrent native test builds there ran out of memory.
-             The native test image peaks around 8.3 GB. Override with -Dnative-image.max-heap=... -->
-        <native-image.max-heap>12g</native-image.max-heap>
+             The native test image needs up to ~11.8 GB of heap while it lays out its methods, and grows with every
+             test: at 12g four out of five builds ran out of memory (2026-11-23). The CI runs one such build at a
+             time. Override with -Dnative-image.max-heap=... -->
+        <native-image.max-heap>16g</native-image.max-heap>
     </properties>
 
     <dependencies>
