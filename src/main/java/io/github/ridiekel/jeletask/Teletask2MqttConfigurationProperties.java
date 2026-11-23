@@ -93,6 +93,7 @@ public class Teletask2MqttConfigurationProperties {
         private boolean motorPosition = true;
         private Integer motorPositionInterval = 250;
         private Integer statesInterval = 300;
+        private boolean statesOnlyWhenChanged = true;
         private boolean asOneDevice = false;
     }
 
