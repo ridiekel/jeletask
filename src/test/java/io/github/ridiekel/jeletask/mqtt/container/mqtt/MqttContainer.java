@@ -58,7 +58,7 @@ public class MqttContainer extends GenericContainer<MqttContainer> {
     private final List<MqttCapture> captures = new ArrayList<>();
 
     public MqttContainer(Teletask2MqttConfigurationProperties properties, MqttProcessor mqttProcessor, CentralUnit centralUnit) {
-        super(DockerImageName.parse("eclipse-mosquitto:latest"));
+        super(DockerImageName.parse("eclipse-mosquitto:2.1.4-alpine"));
         this.properties = properties;
         this.mqttProcessor = mqttProcessor;
         this.centralUnit = centralUnit;
