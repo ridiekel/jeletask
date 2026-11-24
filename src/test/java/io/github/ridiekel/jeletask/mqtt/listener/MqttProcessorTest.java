@@ -68,6 +68,9 @@ class MqttProcessorTest {
     {
         // No Home Assistant here that needs time to subscribe
         processor.setStateDelayAfterConfig(Duration.ZERO);
+        // The fake broker hands over what it kept during the subscribe itself, and nobody reads the config at a pace
+        processor.setConfigPublishInterval(Duration.ZERO);
+        processor.setStaleConfigCollectTime(Duration.ZERO);
     }
 
     private final Map<String, String> retainedOnBroker = new ConcurrentHashMap<>();

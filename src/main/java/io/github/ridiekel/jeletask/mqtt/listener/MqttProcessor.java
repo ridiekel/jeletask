@@ -78,7 +78,6 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
     // A reply of the broker that never comes must not hang the calling thread for good
     static final Duration MQTT_TIME_TO_WAIT = Duration.ofSeconds(10);
     private static final long COMMAND_POLL_MILLIS = 50;
-    private static final long STALE_CONFIG_COLLECT_MILLIS = 1000;
 
     private PingMesage pingMesage;
     private volatile boolean lastPingSucceeded = true;
@@ -111,6 +110,12 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
     // before that is lost, and one that never changes would stay unknown.
     @Setter(AccessLevel.PACKAGE)
     private Duration stateDelayAfterConfig = Duration.ofSeconds(1);
+    // Between two config messages, so a broker or Home Assistant does not get them all in one burst
+    @Setter(AccessLevel.PACKAGE)
+    private Duration configPublishInterval = Duration.ofMillis(100);
+    // The broker sends the retained messages right after subscribing, this gives it a moment to send them all
+    @Setter(AccessLevel.PACKAGE)
+    private Duration staleConfigCollectTime = Duration.ofSeconds(1);
 
     // Required: with more than one constructor, Spring otherwise looks for a no-arg one.
     @Autowired
@@ -440,11 +445,7 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
                     true,
                     this.getConfiguration().getLog().isHaconfigEnabled() ? LOG::info : LOG::debug
             );
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
-            }
+            this.sleepUnlessInterrupted(this.configPublishInterval);
         });
         // Whoever calls this publishes states next, like the ones below: not before Home Assistant listens for them
         this.sleepUnlessInterrupted(this.stateDelayAfterConfig);
@@ -496,8 +497,7 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
             }
         });
         try {
-            // The broker sends the retained messages right after subscribing, give it a moment to send them all
-            Thread.sleep(STALE_CONFIG_COLLECT_MILLIS);
+            Thread.sleep(this.staleConfigCollectTime);
         } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         } finally {
@@ -551,11 +551,7 @@ public class MqttProcessor implements StateChangeListener, MqttPublisher {
                     true,
                     this.getConfiguration().getLog().isHaconfigEnabled() ? LOG::info : LOG::debug
             );
-            try {
-                Thread.sleep(100);
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
-            }
+            this.sleepUnlessInterrupted(this.configPublishInterval);
         });
     }
 
