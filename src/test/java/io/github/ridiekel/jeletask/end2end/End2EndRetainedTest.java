@@ -26,6 +26,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -276,22 +277,29 @@ class End2EndRetainedTest extends MockingTeletaskTestSupport {
 
     /**
      * Subscribes with a fresh client, so only messages the broker kept can show up.
+     * <p>
+     * The broker sends what it kept right after the subscribe, and then the marker this client publishes to itself: once
+     * the marker is back, everything retained has been delivered. Both at QoS 1, a QoS 0 marker could overtake retained
+     * messages the broker still has queued.
      */
     private Map<String, MqttMessage> retained(String topicFilter) throws MqttException {
         Map<String, MqttMessage> received = new ConcurrentHashMap<>();
+        CountDownLatch allDelivered = new CountDownLatch(1);
+        String marker = "retained-test/" + UUID.randomUUID();
         MqttClient client = newClient();
         try {
-            client.subscribe(topicFilter, (topic, message) -> {
+            client.subscribe(topicFilter, 1, (topic, message) -> {
                 // An empty retained message is the broker telling us there is nothing kept
                 if (message.isRetained() && message.getPayload().length > 0) {
                     received.put(topic, message);
                 }
             });
-            // The broker delivers retained messages right after subscribing, give it a moment to send them all
+            client.subscribe(marker, 1, (topic, message) -> allDelivered.countDown());
+            client.publish(marker, new byte[]{1}, 1, false);
             Awaitility.await("retained messages on " + topicFilter)
-                    .pollDelay(2, TimeUnit.SECONDS)
-                    .atMost(3, TimeUnit.SECONDS)
-                    .until(() -> true);
+                    .pollInterval(10, TimeUnit.MILLISECONDS)
+                    .atMost(10, TimeUnit.SECONDS)
+                    .until(() -> allDelivered.getCount() == 0);
         } finally {
             client.disconnect();
             client.close();
