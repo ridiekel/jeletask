@@ -7,7 +7,7 @@ RUN cd /build && jar xf app.jar \
         --class-path 'BOOT-INF/lib/*' BOOT-INF/classes)" \
         --strip-debug --no-man-pages --no-header-files --compress=zip-6 --output /jre
 
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:83e67481ae9fc8c7a6d211113431fb8085619bed49672e583261111bac184f0d
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864
 ENV JAVA_HOME=/opt/java
 COPY --from=jre /jre ${JAVA_HOME}
 ENV JAVA_TOOL_OPTIONS="--enable-native-access=ALL-UNNAMED -Xms64m -Xmx64m -XX:+UseParallelGC"
