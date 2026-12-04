@@ -10,6 +10,7 @@ import io.github.ridiekel.jeletask.client.spec.ComponentSpec;
 import io.github.ridiekel.jeletask.client.spec.Function;
 import org.jetbrains.annotations.NotNull;
 import org.jspecify.annotations.Nullable;
+import org.openqa.selenium.Keys;
 
 import java.time.Duration;
 import java.util.List;
@@ -87,14 +88,15 @@ public class HaWebFunctions {
             super(centralUnit, function, number);
         }
 
-        //<ha-control-slider vertical="" min="1" max="100" aria-label="Brightness" style="--control-slider-color: var(--state-light-on-color, var(--state-light-active-color, var(--state-active-color))); --control-slider-background: var(--state-light-on-color, var(--state-light-active-color, var(--state-active-color)));" role="slider" tabindex="0" aria-valuemin="1" aria-valuemax="100" aria-orientation="vertical" aria-valuenow="44"> </ha-control-slider>
+        // Since Home Assistant 2026.12 the cover dialog draws its own control instead of an ha-control-slider:
+        //<ha-state-control-cover><div class="control interactive" role="slider" tabindex="0" aria-label="Position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="44" aria-orientation="vertical"><svg ...></svg></div></ha-state-control-cover>
         protected SelenideElement sliderElement() {
-            return $(Selectors.shadowDeepCss("more-info-content ha-control-slider"));
+            return $(Selectors.shadowDeepCss("more-info-content ha-state-control-cover div.control[role='slider']"));
         }
 
         public HaMotorWebElementFunctions shouldHaveValidSliderRange() {
-            this.sliderElement().shouldHave(Condition.attribute("min", "0"));
-            this.sliderElement().shouldHave(Condition.attribute("max", "100"));
+            this.sliderElement().shouldHave(Condition.attribute("aria-valuemin", "0"));
+            this.sliderElement().shouldHave(Condition.attribute("aria-valuemax", "100"));
             return this.self();
         }
 
@@ -111,10 +113,20 @@ public class HaWebFunctions {
             return this.self();
         }
 
+        /**
+         * Moves a closed motor (position 0) to 44 with the keyboard: a click on the control sets the position the
+         * drawn cover shape puts under the pointer, the keys step exactly (shift+arrow is 10, arrow is 1). The control
+         * sends the value half a second after the last key.
+         */
         public HaMotorWebElementFunctions slideToValue44() {
-            SelenideElement element = this.sliderElement();
+            SelenideElement element = this.sliderElement().shouldHave(Condition.attribute("aria-valuenow", "0"));
 
-            element.click(ClickOptions.withOffset(20, 20));
+            for (int i = 0; i < 4; i++) {
+                element.sendKeys(Keys.chord(Keys.SHIFT, Keys.ARROW_UP));
+            }
+            for (int i = 0; i < 4; i++) {
+                element.sendKeys(Keys.ARROW_UP);
+            }
 
             return this.self();
         }
@@ -138,6 +150,15 @@ public class HaWebFunctions {
 
         public HaDimmerWebElementFunctions shouldHaveSliderState(String value) {
             this.sliderElement().shouldHave(Condition.attribute("aria-valuenow", value));
+            return this.self();
+        }
+
+        /**
+         * An off light has no brightness. Up to Home Assistant 2026.11 the slider showed its minimum (1) for that,
+         * since 2026.12 it leaves aria-valuenow out.
+         */
+        public HaDimmerWebElementFunctions shouldHaveNoSliderState() {
+            this.sliderElement().shouldNotHave(Condition.attribute("aria-valuenow"));
             return this.self();
         }
 

@@ -14,11 +14,11 @@ import static com.codeborne.selenide.Selenide.$$;
 class End2EndSuggestedAreaTest extends MockingTeletaskTestSupport {
     @Test
     void suggestedArea() {
-        Assertions.assertThat($$(Selectors.shadowDeepCss("hui-entities-card div.name")).texts()).contains(
+        Assertions.assertThat($$(Selectors.shadowDeepCss("hui-entities-card .card-header .name")).texts()).contains(
                 "Living Room Area"
         );
 
-        SelenideElement livingRoomArea = $$(shadowDeepCss("hui-entities-card div.name")).stream().filter(
+        SelenideElement livingRoomArea = $$(shadowDeepCss("hui-entities-card .card-header .name")).stream().filter(
                 e -> e.text().equals("Living Room Area")
         ).findAny().get();
 
