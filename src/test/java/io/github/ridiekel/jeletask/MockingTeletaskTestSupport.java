@@ -281,8 +281,8 @@ public class MockingTeletaskTestSupport extends TeletaskTestSupport {
     @BeforeEach
     void login() {
         ha().login();
-        $$(Selectors.shadowDeepCss("hui-entities-card div.name")).shouldHave(CollectionCondition.size(10));
-        Assertions.assertThat($$(Selectors.shadowDeepCss("hui-entities-card div.name")).texts()).contains(
+        $$(Selectors.shadowDeepCss("hui-entities-card .card-header .name")).shouldHave(CollectionCondition.size(10));
+        Assertions.assertThat($$(Selectors.shadowDeepCss("hui-entities-card .card-header .name")).texts()).contains(
                 "Flags",
                 "GAS Sensors",
                 "Moods"
